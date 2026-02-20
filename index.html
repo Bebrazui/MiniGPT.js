@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WebGPU Mini Trainer</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --panel: #ffffff;
+      --ink: #0f172a;
+      --accent: #0f766e;
+      --muted: #64748b;
+      --border: #dbe4ef;
+      --warn: #b45309;
+    }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: radial-gradient(1200px 520px at 20% -10%, #d9f4ef 0%, transparent 52%), var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      padding: 22px;
+    }
+    .app {
+      width: min(1100px, 100%);
+      margin: 0 auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 16px 50px rgba(15, 23, 42, 0.08);
+    }
+    h1 { margin: 0 0 8px; font-size: 24px; }
+    .muted { color: var(--muted); }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 14px;
+    }
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      background: #fcfeff;
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 15px;
+    }
+    .form {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(130px, 1fr));
+      gap: 8px;
+    }
+    label {
+      display: grid;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    input {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+      color: var(--ink);
+      background: white;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      align-items: center;
+    }
+    button {
+      border: 0;
+      background: var(--accent);
+      color: white;
+      padding: 9px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button.secondary { background: #334155; }
+    button.warn { background: #c2410c; }
+    button:disabled { opacity: .6; cursor: default; }
+    .meta {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(80px, 1fr));
+      gap: 8px;
+    }
+    .metric {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      background: white;
+    }
+    .metric .k { display: block; color: var(--muted); font-size: 11px; }
+    .metric .v { display: block; font-size: 14px; font-weight: 700; }
+    pre {
+      margin: 0;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      padding: 12px;
+      height: 380px;
+      overflow: auto;
+      background: #fbfdff;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .ok { color: #047857; }
+    .bad { color: #b91c1c; }
+    .warn-text { color: var(--warn); }
+    @media (max-width: 920px) {
+      .grid { grid-template-columns: 1fr; }
+      .form { grid-template-columns: repeat(2, minmax(120px, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>WebGPU Mini Framework</h1>
+    <p class="muted">Обучение MLP (регрессия) на GPU + тест, метрики, экспорт весов.</p>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Настройки обучения</h2>
+        <div class="form">
+          <label>Train samples<input id="trainSamples" type="number" value="4096" min="256" step="256"></label>
+          <label>Val samples<input id="valSamples" type="number" value="1024" min="128" step="128"></label>
+          <label>Input dim<input id="inDim" type="number" value="4" min="2" max="8"></label>
+          <label>Hidden dim<input id="hiddenDim" type="number" value="64" min="8" max="512" step="8"></label>
+          <label>Batch size<input id="batchSize" type="number" value="256" min="16" step="16"></label>
+          <label>Epochs<input id="epochs" type="number" value="80" min="1" max="1000"></label>
+          <label>Learning rate<input id="lr" type="number" value="0.08" min="0.0001" step="0.0001"></label>
+          <label>Noise<input id="noise" type="number" value="0.03" min="0" step="0.01"></label>
+        </div>
+        <div class="row">
+          <button id="startBtn">Start</button>
+          <button id="stopBtn" class="warn" disabled>Stop</button>
+          <button id="testBtn" class="secondary" disabled>Test</button>
+          <button id="downloadBtn" class="secondary" disabled>Download model</button>
+          <button id="clearBtn" class="secondary">Clear log</button>
+          <span id="status" class="warn-text"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Характеристики</h2>
+        <pre id="meta" class="meta"></pre>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top: 12px;">
+      <h2>Метрики</h2>
+      <div class="metrics">
+        <div class="metric"><span class="k">Train loss</span><span id="mTrainLoss" class="v">-</span></div>
+        <div class="metric"><span class="k">Val MSE</span><span id="mValMse" class="v">-</span></div>
+        <div class="metric"><span class="k">Val MAE</span><span id="mValMae" class="v">-</span></div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top: 12px;">
+      <h2>Log</h2>
+      <pre id="log"></pre>
+    </section>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
